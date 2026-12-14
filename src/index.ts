@@ -56,10 +56,27 @@ export default (api: IApi) => {
 
   // Compile break if export type without consistent
   api.onStart(async () => {
-    if (
-      api.config.cjsDefaultInterop === true &&
-      (api.name === 'build' || api.name === 'dev')
-    ) {
+    if (api.name !== 'build' && api.name !== 'dev') {
+      return;
+    }
+
+    // Check resolved targets so inherited and format-specific configs take precedence.
+    for (const output of [api.config.esm, api.config.cjs]) {
+      const targets = output?.targets ?? api.config.targets;
+      if (
+        output &&
+        targets?.chrome === 85 &&
+        Object.keys(targets).length === 1 &&
+        !Object.values(output.overrides ?? {}).some((item) => item.targets)
+      ) {
+        output.extraBabelPlugins = [
+          ...(output.extraBabelPlugins ?? api.config.extraBabelPlugins ?? []),
+          require.resolve('./babelPluginNativeAssign'),
+        ];
+      }
+    }
+
+    if (api.config.cjsDefaultInterop === true) {
       // Father 4 collects addJSTransformer before loading project plugins.
       // Register after initialization, against the project's actual Father instance.
       const projectRequire = createRequire(path.join(api.cwd, 'package.json'));
